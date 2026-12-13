@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mermi Cehennemi</title>
+<script src="ortak.js"></script>
+<script src="temalar.js"></script>
+<style>
+  /* Renkler temaya göre değişir (temalar.js'teki css alanı, setTheme ile buraya yazılır) */
+  :root { --bg: #05040b; --panel: rgba(14,11,32,.92); --border: #3a3470; --glow: rgba(120,90,255,.25); --title1: #ff6b9a; --title2: #ffd34f;
+    --text: #eef; --muted: #a9a4d8; --kbd: #2a2552; --btn: #e8e6ff; --btnText: #120f2a; --p1: #ffd34f; --p2: #ff9f2e; --pText: #120f2a; --radius: 16px;
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
+    font-family: var(--font); user-select: none; -webkit-user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  button, select { font: inherit; font-weight: 700; border: 0; border-radius: calc(var(--radius) / 2); padding: 9px 14px; cursor: pointer; background: var(--btn); color: var(--btnText); }
+  button.primary { background: linear-gradient(var(--p1), var(--p2)); color: var(--pText); }
+  button:disabled, select:disabled { opacity: .5; cursor: default; }
+  input { font: inherit; padding: 10px 12px; border-radius: calc(var(--radius) / 2); border: 0; width: 100%; }
+  .panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(400px, 92vw); max-height: 96vh; overflow: auto;
+    background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; z-index: 5;
+    box-shadow: 0 0 40px var(--glow); }
+  .panel h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: .04em; background: linear-gradient(90deg, var(--title1), var(--title2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .panel p { color: var(--muted); margin: 0 0 14px; font-size: 14px; }
+  .panel label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 6px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  .keys { font-size: 13px; color: var(--muted); margin-top: 16px; line-height: 1.6; }
+  kbd { background: var(--kbd); border-radius: 4px; padding: 1px 6px; color: var(--text); font-family: inherit; font-size: 12px; }
+  #wait { display: none; text-align: center; }
+  #wait .link { background: rgba(0,0,0,.35); padding: 8px; border-radius: 8px; word-break: break-all; font-size: 13px; margin: 8px 0 14px; }
+  .plist { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 16px; text-align: left; }
+  .plist div { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: rgba(255,255,255,.05); border-radius: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .off { color: #ff8a8a; font-size: 12px; margin-left: auto; }
+  .olist { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow: auto; }
+  .olist .oda { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: rgba(255,255,255,.05); border-radius: calc(var(--radius) / 2); font-size: 14px; }
+  .olist .oda small { color: var(--muted); font-size: 12px; }
+  .olist .oda button { margin-left: auto; padding: 6px 12px; }
+  .olist .bos { color: var(--muted); font-size: 13px; padding: 4px 2px; }
+  .tema { display: flex; align-items: center; gap: 8px; justify-content: center; margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+  #result h2 { margin: 0 0 6px; font-size: 28px; }
+  /* oda ayarları paneli (lobide) */
+  details.ayar { margin: 0 0 12px; text-align: left; background: rgba(255,255,255,.04); border-radius: calc(var(--radius) / 2); padding: 8px 10px; }
+  details.ayar summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+  details.ayar summary small { color: var(--muted); font-weight: 400; }
+  .ayar h4 { margin: 10px 0 4px; font-size: 12px; letter-spacing: .08em; color: var(--muted); }
+  .ayar .a { display: grid; grid-template-columns: 1fr 120px 56px; align-items: center; gap: 8px; font-size: 13px; margin: 2px 0; }
+  .ayar .a input { padding: 0; width: 100%; accent-color: var(--p1); }
+  .ayar .a .v { text-align: right; font-variant-numeric: tabular-nums; }
+  .ayar .a.deg > span:first-child { color: var(--p1); }
+  #toast { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); background: #c0304f; color: #fff; padding: 9px 16px; border-radius: 10px; font-weight: 600; display: none; z-index: 10; }
+  #toast.info { background: #2f8a5a; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div class="panel" id="lobby">
+  <h1>MERMİ CEHENNEMİ</h1>
+  <p>Biri boss olur, diğerleri gemi (1, 2 ya da 3 gemi). Oda kur, linki arkadaşlarına at.</p>
+  <label>Adın</label>
+  <input id="nameIn" maxlength="16" placeholder="Adını yaz">
+  <div class="row"><button class="primary" id="createBtn" style="flex:1">Yeni Oda Kur</button></div>
+  <label>ya da oda koduyla katıl</label>
+  <div class="row"><input id="codeIn" maxlength="4" placeholder="ABCD" style="text-transform:uppercase"><button id="joinBtn">Katıl</button></div>
+  <label>Açık odalar</label>
+  <div class="olist" id="odaList"><div class="bos">Yükleniyor…</div></div>
+  <div class="keys">
+    <b>Gemi:</b> <kbd>↑↓←→</kbd> / <kbd>WASD</kbd> hareket · <kbd>Shift</kbd> yavaş ve hassas · ateş otomatik.
+    Gemindeki küçük nokta vurulduğun yer.<br>
+    <b>Boss:</b> <kbd>↑↓←→</kbd> / <kbd>WASD</kbd> hareket (ekranın üst kısmında). Mermi desenleri kendiliğinden atılır;
+    sen <kbd>Boşluk</kbd> (ya da <kbd>J</kbd>) ile aşağı dev bir lazer atarsın (bekleme yok). Lazer bastığın yere sabitlenir, kısa bir uyarıdan sonra ateşlenir.<br>
+    Telefonda: parmağını kaydırarak hareket et, boss LAZER düğmesine dokunur.
+  </div>
+</div>
+
+<div class="panel" id="wait">
+  <div id="result"></div>
+  <h2 style="margin:0 0 6px">Oda <span id="roomCode"></span></h2>
+  <div>Bu linki arkadaşına gönder:</div>
+  <div class="link" id="link"></div>
+  <button id="copyBtn">Linki kopyala</button>
+  <div class="plist" id="plist"></div>
+  <div class="tema">Tema: <select id="temaSel"></select></div>
+  <details class="ayar" id="ayarBox"><summary>Boss ve gemi ayarları <small id="ayarNot"></small></summary>
+    <div id="ayarList"></div>
+    <div class="row"><button id="ayarSifirla" style="flex:1">Varsayılana dön</button></div>
+  </details>
+  <button class="primary" id="startBtn">Başlat</button>
+  <div id="waitHost" style="color:#a9a4d8;font-size:14px"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let O = window.Ortak;   // ortak.js sunucuda değişince yenisiyle değiştirilir (bkz. 'ortak' mesajı)
+const $ = s => document.querySelector(s);
+
+// ---------- tema ----------
+// Oda sahibi lobide seçer, sunucu herkese yollar. Oda yokken son seçilen tema gösterilir.
+let th = Temalar.klasik, temaId = 'klasik';
+function setTheme(id) {
+  temaId = Temalar[id] ? id : 'klasik';
+  th = Temalar[temaId];
+  for (const [k, v] of Object.entries(th.css)) document.documentElement.style.setProperty('--' + k, v);
+  $('#temaSel').value = temaId;
+}
+$('#temaSel').innerHTML = O.TEMALAR.map(q => `<option value="${q.id}">${q.ad}</option>`).join('');
+$('#temaSel').onchange = e => { localStorage.setItem('bh_tema', e.target.value); send({ t: 'tema', id: e.target.value }); };
+setTheme(localStorage.getItem('bh_tema') || 'klasik');
+const F = (px, bold) => (bold ? 'bold ' : '') + px + 'px ' + th.font;       // tema yazı tipiyle font
+const TX = s => th.buyuk ? s.toLocaleUpperCase('tr') : s;                     // retro temada büyük harf
+const pnow = () => performance.timeOrigin + performance.now();
+const ROL_AD = { boss: 'BOSS', ship: 'GEMİ' };
+
+// ---------- bağlantı ----------
+let session = null, ws = null, you = -1, lobby = null;
+let offset = 0, bestRtt = 1e9, syncN = 0;          // sunucu saati = pnow() + offset
+function toast(m, info) {
+  const t = $('#toast'); t.textContent = m; t.className = info ? 'info' : ''; t.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2500);
+}
+async function enter(type) {
+  const name = $('#nameIn').value.trim();
+  if (!name) return toast('Adını yaz.');
+  localStorage.setItem('bh_name', name);
+  const room = type === 'join' ? $('#codeIn').value.trim().toUpperCase() : undefined;
+  const j = await (await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, name, room, tema: localStorage.getItem('bh_tema') || 'klasik' }) })).json();
+  if (!j.ok) return toast(j.error);
+  session = { room: j.room, token: j.token };
+  localStorage.setItem('bh_' + j.room, j.token);
+  connect();
+}
+$('#createBtn').onclick = () => enter('create');
+$('#joinBtn').onclick = () => enter('join');
+$('#nameIn').value = localStorage.getItem('bh_name') || '';
+
+// Ana ekrandaki açık odalar listesi (odaya girene kadar 3 sn'de bir yenilenir)
+async function refreshRooms() {
+  if (session) return;
+  let list;
+  try { list = await (await fetch('/odalar', { cache: 'no-store' })).json(); } catch (e) { return; }
+  const temaAd = id => (O.TEMALAR.find(q => q.id === id) || {}).ad || '';
+  const order = { lobby: 0, end: 0, fight: 1 };
+  list.sort((a, b) => (a.n >= a.max) - (b.n >= b.max) || order[a.status] - order[b.status]);
+  $('#odaList').innerHTML = list.length ? list.map(r => {
+    const full = r.n >= (r.max || 2), fighting = r.status === 'fight';
+    const durum = fighting ? 'oyunda' : full ? 'dolu' : r.n >= 2 ? 'gemi yeri var' : 'rakip bekliyor';
+    return `<div class="oda"><div><b>${esc(r.host)}</b> <small>${r.code}</small><br><small>${esc(temaAd(r.tema))} · ${r.n}/${r.max || 2} · ${durum}</small></div>
+      <button data-oda="${r.code}" ${full || fighting ? 'disabled' : ''}>Katıl</button></div>`;
+  }).join('') : '<div class="bos">Şu an açık oda yok. Yeni bir oda kur!</div>';
+}
+$('#odaList').onclick = e => {
+  const code = e.target.dataset && e.target.dataset.oda;
+  if (!code) return;
+  $('#codeIn').value = code;
+  enter('join');
+};
+refreshRooms();
+setInterval(refreshRooms, 3000);
+(function boot() {
+  const code = (new URLSearchParams(location.search).get('oda') || '').toUpperCase();
+  if (!code) return;
+  $('#codeIn').value = code;
+  const tok = localStorage.getItem('bh_' + code);
+  if (tok) fetch(`/check?room=${code}&token=${tok}`).then(r => { if (r.ok) { session = { room: code, token: tok }; connect(); } });
+})();
+
+function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
+function connect() {
+  $('#lobby').style.display = 'none';
+  history.replaceState(null, '', '?oda=' + session.room);
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  if (ws && ws.readyState <= 1) return;   // zaten bağlı ya da bağlanıyor: ikinci bağlantı açma
+  const w = new WebSocket(`${proto}://${location.host}/ws?room=${session.room}&token=${session.token}`);
+  ws = w;
+  w.onopen = () => { for (let i = 0; i < 5; i++) setTimeout(() => send({ t: 'ping', c: pnow() }), i * 150); };
+  w.onmessage = e => { if (ws === w) onMsg(JSON.parse(e.data)); };
+  // Sadece güncel bağlantı kapanınca yeniden bağlan. Eskiden eski bir bağlantının kapanması yenisini de
+  // siliyordu: sayfa mesaj almaya devam edip hiçbir şey gönderemiyordu (lazer, başlat, hareket gitmiyordu).
+  w.onclose = () => { if (ws !== w) return; ws = null; setTimeout(() => { if (session && !ws) connect(); }, 1500); };
+}
+setInterval(() => send({ t: 'ping', c: pnow() }), 2000);
+
+// ---------- oyun durumu ----------
+let fight = null;     // { fightStart, maxHp, hp, ph, inv }
+const events = new Map();
+let others = {};      // diğer oyuncular, koltuk no → { x, y, tx, ty, f, l, a, v }
+const me = { x: O.W / 2, y: O.H - 80, lives: 0, alive: false, invUntil: 0 };
+let shots = [], fx = [], dmgAcc = 0, shotClock = 0;
+let lazers = [];       // { x, y, at }: 'at' anında ateşlenir, LZ.sure boyunca yanar
+let LZ = O.SALDIRILAR[0];
+let ended = null;
+const cdRem = O.SALDIRILAR.map(() => [0, 1]);   // [kalan sn, toplam sn] (sunucudan)
+const atkSent = O.SALDIRILAR.map(() => -9);       // tuşa basılı tutunca saniyede 4'ten fazla istek atma
+
+const gameT = () => fight ? (pnow() + offset - fight.fightStart) / 1000 : 0;
+const meP = () => lobby && lobby.players.find(p => p.i === you);
+const myRole = () => (meP() || {}).r;
+const isBoss = () => myRole() === 'boss';
+const roleOf = seat => ((lobby && lobby.players.find(p => p.i === seat)) || {}).r;
+const bossSeat = () => ((lobby && lobby.players.find(p => p.r === 'boss')) || {}).i;
+// Boss'un ekrandaki konumu: boss bensem ben, değilsem sunucudan gelen
+const bossPos = () => isBoss() ? me : (others[bossSeat()] || { x: O.W / 2, y: 120 });
+// Bütün gemiler (1 ya da 2): { seat, x, y, a: hayatta mı, l: can, v: dokunulmaz mı, mine: benim mi }
+function shipList() {
+  const out = [];
+  if (fight && !isBoss()) out.push({ seat: you, x: me.x, y: me.y, a: me.alive, l: me.lives, mine: true });
+  for (const [k, o] of Object.entries(others)) if (roleOf(+k) === 'ship') out.push({ seat: +k, x: o.x, y: o.y, a: !!o.a, l: o.l, v: o.v });
+  return out;
+}
+// Boss'a en yakın hayattaki gemi (temalardaki göz buna bakar)
+function nearestShip() {
+  const b = bossPos(); let best = null, bd = 1e9;
+  for (const sh of shipList()) if (sh.a) { const d = (sh.x - b.x) ** 2 + (sh.y - b.y) ** 2; if (d < bd) { bd = d; best = sh; } }
+  return best;
+}
+
+function onMsg(m) {
+  switch (m.t) {
+    case 'hello': you = m.you; break;
+    case 'pong': {
+      const rtt = pnow() - m.c;
+      if (syncN < 5 || rtt < bestRtt * 1.3) { offset = m.s - (m.c + rtt / 2); bestRtt = Math.min(bestRtt, rtt); }
+      syncN++;
+      break;
+    }
+    case 'lobby': lobby = m; if (m.tema && m.tema !== temaId) setTheme(m.tema); renderWait(); break;
+    case 'go':
+      fight = { fightStart: m.fightStart, maxHp: m.maxHp, hp: m.maxHp, ph: 0, inv: m.inv };
+      ended = null; events.clear(); others = {}; shots = []; fx = []; lazers = []; lastHitCheck = null;
+      me.lives = isBoss() ? 0 : m.lives; me.alive = true;
+      if (m.x != null && m.y) { me.x = m.x; me.y = m.y; }
+      else { me.x = O.W / 2; me.y = isBoss() ? 120 : O.H - 80; }
+      me.invUntil = m.fightStart + 1500;
+      renderWait();
+      break;
+    case 'e':
+      for (const ev of m.evs) events.set(ev.id, { ev, bl: O.bulletsOf(ev), life: O.eventLife(ev) });
+      break;
+    case 'ortak': // ayarlar değişti: yeni ortak.js'i al ve sayfayı yenilemeden kullan
+      fetch('ortak.js', { cache: 'no-store' }).then(r => r.text()).then(src => {
+        const box = {};
+        new Function(src).call(box);
+        if (!box.Ortak) return;
+        O = box.Ortak; LZ = O.SALDIRILAR[0];
+        toast('Ayarlar güncellendi', true);
+      }).catch(() => {});
+      break;
+    case 'lazer':
+      lazers.push({ x: m.x, y: m.y, at: m.at });
+      break;
+    case 'phase':
+      if (fight) fight.ph = m.ph;
+      for (const [id, e] of events) if (e.ev.t < m.clear) events.delete(id);
+      burst(bossPos(), '#ffffff', 40);
+      if (isBoss()) toast(`Aşama ${m.ph + 1}: saldırıların sıklaştı ve güçlendi!`, true);
+      break;
+    case 's':
+      if (!fight) break;
+      fight.hp = m.hp; fight.ph = m.ph;
+      // Sekme arka plandaysa çizim durur ama sunucu mesajları gelmeye devam eder: vurulma kontrolünü buradan yap
+      if (performance.now() - lastFrameAt > 100) checkHits(gameT(), pnow() + offset);
+      if (m.cd) m.cd.forEach((c, i) => { cdRem[i][0] = c[0]; cdRem[i][1] = c[1] || 1; });
+      for (const p of m.ps) {
+        if (p.i === you) { me.lives = p.l; if (!p.a && me.alive) { me.alive = false; burst(me, '#fff', 60); } continue; }
+        const o = others[p.i] || (others[p.i] = { x: p.x, y: p.y });
+        Object.assign(o, { tx: p.x, ty: p.y, f: p.f, l: p.l, a: p.a, v: p.v });
+      }
+      break;
+    case 'dead':
+      if (m.i !== you && others[m.i]) burst(others[m.i], colorOf(m.i), 60);
+      break;
+    case 'end':
+      ended = m; fight = null; events.clear(); lazers = [];
+      renderWait();
+      break;
+  }
+}
+function colorOf(seat) { const p = lobby && lobby.players.find(q => q.i === seat); return p ? p.c : '#fff'; }
+function nameOf(seat) { const p = lobby && lobby.players.find(q => q.i === seat); return p ? p.name : '?'; }
+
+// ---------- bekleme / sonuç ekranı ----------
+function renderWait() {
+  const show = session && (!fight);
+  $('#wait').style.display = show ? 'block' : 'none';
+  if (!lobby) return;
+  $('#roomCode').textContent = lobby.room;
+  const link = location.origin + location.pathname + '?oda=' + lobby.room;
+  $('#link').textContent = link;
+  const host = you === lobby.host, two = lobby.players.length >= 2, max = 1 + O.MAX_GEMI;
+  // Oda sahibi herhangi bir oyuncuyu boss yapabilir; diğerleri gemi olur
+  $('#plist').innerHTML = lobby.players.map(p => `<div><span class="dot" style="background:${p.c}"></span>${esc(p.name)}${p.i === you ? ' (sen)' : ''}
+    <b style="margin-left:auto;color:${p.r === 'boss' ? '#ff6b9a' : '#4fc3ff'}">${ROL_AD[p.r]}</b>
+    ${host && p.r !== 'boss' ? `<button data-boss="${p.i}" style="padding:3px 8px;font-size:12px">Boss yap</button>` : ''}
+    ${p.on ? '' : '<span class="off">bağlı değil</span>'}</div>`).join('')
+    + (lobby.players.length < max ? `<div style="color:var(--muted);font-size:13px">${two ? `İstersen ${max - lobby.players.length} gemi daha katılabilir.` : 'Rakip bekleniyor…'}</div>` : '');
+  $('#startBtn').style.display = host ? '' : 'none';
+  $('#temaSel').disabled = !host;
+  $('#temaSel').title = host ? '' : 'Temayı odayı kuran seçer';
+  $('#startBtn').disabled = !two;
+  renderAyar(host);
+  $('#waitHost').textContent = !host ? 'Odayı kuranın başlatması bekleniyor…' : two ? '' : 'Başlatmak için bir arkadaşının daha katılması lazım.';
+  const R = ended || lobby.result;
+  $('#startBtn').textContent = R ? 'Tekrar oyna' : 'Başlat';
+  if (R) {
+    const ships = R.ships || [], iki = ships.length >= 2;
+    const won = R.winner === 'boss' ? R.bossI === you : ships.some(q => q.i === you);
+    const adlar = ships.map(q => esc(q.name)).join(', ').replace(/, ([^,]*)$/, ' ve $1');
+    const detail = R.winner === 'ship'
+      ? `${adlar} boss'u ${fmt(R.time)} sürede indirdi.` + (iki ? '<br>' + ships.map(q => `${esc(q.name)}: ${q.dmg} hasar, ${q.lives} can`).join(' · ') : ` (${ships[0] ? ships[0].lives : 0} can kaldı)`)
+      : `${esc(R.boss)} ${ships.length >= 3 ? 'bütün gemileri' : iki ? 'iki gemiyi de' : 'gemiyi'} düşürdü. Boss'un canı %${Math.round(100 * R.hp / R.maxHp)} kaldı.`;
+    $('#result').innerHTML = `<h2 style="color:${won ? '#7dff8a' : '#ff6b9a'}">${won ? 'Kazandın!' : 'Kaybettin…'}</h2>
+      <div style="color:#a9a4d8;font-size:14px;margin-bottom:8px">${R.why ? esc(R.why) + '. ' : ''}${detail}</div><hr style="border-color:#2a2552">`;
+  } else $('#result').innerHTML = '';
+}
+$('#startBtn').onclick = () => send({ t: 'start' });
+$('#plist').onclick = e => { const i = e.target.dataset && e.target.dataset.boss; if (i != null) send({ t: 'bossYap', i: +i }); };
+$('#copyBtn').onclick = () => {
+  const link = $('#link').textContent;
+  navigator.clipboard.writeText(link).then(() => toast('Link kopyalandı', true), () => prompt('Linki kopyala:', link));
+};
+// ---------- oda ayarları (oda sahibi değiştirir, herkes görür; sınırlar ortak.js AYARLAR'da) ----------
+const GRUP_AD = { boss: 'BOSS', gemi: 'GEMİ' };
+const ayarDef = k => O.AYARLAR.find(a => a.k === k);
+const ayarFmt = (a, v) => (a.adim < 1 ? (+v).toFixed(String(a.adim).split('.')[1].length) : Math.round(v)) + (a.bir || '');
+let ayarKurulu = null, ayarSurukle = false;
+function renderAyar(host) {
+  if (ayarKurulu !== O.AYARLAR) {   // ilk seferde (ya da ortak.js değişince) satırları kur
+    ayarKurulu = O.AYARLAR;
+    $('#ayarList').innerHTML = Object.keys(GRUP_AD).map(g => `<h4>${GRUP_AD[g]}</h4>` + O.AYARLAR.filter(a => a.grup === g).map(a =>
+      `<div class="a" data-k="${a.k}"><span>${a.ad}</span><input type="range" min="${a.min}" max="${a.max}" step="${a.adim}"><span class="v"></span></div>`).join('')).join('');
+  }
+  const ay = lobby.ayar || {}, deg = lobby.ayarDegisen || [];
+  for (const d of $('#ayarList').querySelectorAll('.a')) {
+    const a = ayarDef(d.dataset.k), inp = d.querySelector('input'), v = ay[a.k];
+    if (v == null) continue;
+    if (!ayarSurukle) inp.value = v;   // oda sahibi sürüklerken değeri altından değiştirme
+    inp.disabled = !host;
+    d.querySelector('.v').textContent = ayarFmt(a, ayarSurukle ? inp.value : v);
+    d.classList.toggle('deg', deg.includes(a.k));
+  }
+  $('#ayarSifirla').style.display = host ? '' : 'none';
+  $('#ayarSifirla').disabled = !deg.length;
+  $('#ayarNot').textContent = (deg.length ? `(${deg.length} değişiklik)` : '') + (host ? '' : ' · sadece odayı kuran değiştirir');
+}
+$('#ayarList').addEventListener('pointerdown', () => ayarSurukle = true);
+addEventListener('pointerup', () => ayarSurukle = false);
+$('#ayarList').addEventListener('input', e => {
+  const d = e.target.closest('.a'); if (!d) return;
+  d.querySelector('.v').textContent = ayarFmt(ayarDef(d.dataset.k), e.target.value);
+});
+$('#ayarList').addEventListener('change', e => {
+  const d = e.target.closest('.a'); if (!d) return;
+  ayarSurukle = false;
+  send({ t: 'ayar', k: d.dataset.k, v: +e.target.value });
+});
+$('#ayarSifirla').onclick = () => send({ t: 'ayar', sifirla: true });
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function fmt(s) { s = Math.max(0, s); return Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); }
+
+// ---------- giriş ----------
+const keys = new Set();
+const ATK_KEYS = [[' ', 'j']];   // O.SALDIRILAR ile aynı sırada
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  keys.add(e.key.toLowerCase());
+  const ai = ATK_KEYS.findIndex(ks => ks.includes(e.key.toLowerCase()));
+  if (ai >= 0 && !e.repeat) tryAttack(ai);
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
+});
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+addEventListener('blur', () => keys.clear());
+
+function tryAttack(i) {
+  const t = gameT();
+  if (!fight || !isBoss() || t < 0 || cdRem[i][0] > 0 || t - atkSent[i] < 0.25) return;
+  atkSent[i] = t;
+  send({ t: 'atk', k: O.SALDIRILAR[i].k });
+}
+// Boss'un saldırı düğmeleri (ekranın altında ortada; telefonda dokunulur)
+const slotRect = i => { const n = O.SALDIRILAR.length, w = 170, x0 = (O.W - n * w - (n - 1) * 6) / 2; return { x: x0 + i * (w + 6), y: O.H - 62, w, h: 48 }; };
+const toGame = e => ({ x: (e.clientX - view.ox) / view.s, y: (e.clientY - view.oy) / view.s });
+
+let touch = null;
+const cv = $('#cv');
+cv.addEventListener('pointerdown', e => {
+  if (fight && isBoss()) {
+    const g = toGame(e);
+    for (let i = 0; i < O.SALDIRILAR.length; i++) {
+      const r = slotRect(i);
+      if (g.x >= r.x && g.x <= r.x + r.w && g.y >= r.y && g.y <= r.y + r.h) { tryAttack(i); return; }
+    }
+  }
+  if (e.pointerType !== 'mouse') touch = { id: e.pointerId, x: e.clientX, y: e.clientY };
+});
+addEventListener('pointermove', e => {
+  if (!touch || e.pointerId !== touch.id || !fight || !me.alive) return;
+  const k = 1.4 / view.s;
+  me.x = clamp(me.x + (e.clientX - touch.x) * k, 0, O.W);
+  me.y = clamp(me.y + (e.clientY - touch.y) * k, 0, isBoss() ? O.BOSS_Y_MAX : O.H);
+  touch.x = e.clientX; touch.y = e.clientY;
+});
+addEventListener('pointerup', e => { if (touch && e.pointerId === touch.id) touch = null; });
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// Konumu sunucuya gönder (30/sn)
+setInterval(() => {
+  if (fight && me.alive) send({ t: 'p', x: Math.round(me.x), y: Math.round(me.y), fo: keys.has('shift') ? 1 : 0 });
+  if (dmgAcc > 0) { send({ t: 'd', v: dmgAcc }); dmgAcc = 0; }
+}, 1000 / 30);
+
+// ---------- çizim ----------
+const ctx = cv.getContext('2d');
+const view = { s: 1, ox: 0, oy: 0, dpr: 1 };
+function resize() {
+  view.dpr = devicePixelRatio || 1;
+  cv.width = innerWidth * view.dpr; cv.height = innerHeight * view.dpr;
+  view.s = Math.min(innerWidth / O.W, innerHeight / O.H);
+  view.ox = (innerWidth - O.W * view.s) / 2; view.oy = (innerHeight - O.H * view.s) / 2;
+}
+addEventListener('resize', resize); resize();
+
+function burst(p, color, n) {
+  if (!p) return;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, s = 40 + Math.random() * 220;
+    fx.push({ x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random() * 0.6, t: 0, c: color });
+  }
+}
+
+let last = performance.now();
+let lastFrameAt = 0;   // çizim döngüsü en son ne zaman çalıştı (sekme arka plandaysa durur)
+function frame(nowMs) {
+  lastFrameAt = performance.now();
+  const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
+  const t = gameT(), sNow = pnow() + offset;
+  update(dt, t, sNow);
+  draw(t, sNow, dt);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function update(dt, t, sNow) {
+  fx = fx.filter(f => (f.t += dt) < f.life);
+  for (const f of fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= .96; f.vy *= .96; }
+  if (!fight) return;
+  const boss = isBoss();
+
+  // hareket
+  if (me.alive && t > -1) {
+    const slow = !boss && keys.has('shift');
+    const AY = (lobby && lobby.ayar) || {};   // oda sahibinin ayarladığı hızlar
+    const sp = boss ? (AY.bossHiz || O.BOSS_HIZ) : slow ? (AY.gemiYavas || O.GEMI_YAVAS) : (AY.gemiHiz || O.GEMI_HIZ);
+    let dx = 0, dy = 0;
+    if (keys.has('arrowleft') || keys.has('a')) dx--;
+    if (keys.has('arrowright') || keys.has('d')) dx++;
+    if (keys.has('arrowup') || keys.has('w')) dy--;
+    if (keys.has('arrowdown') || keys.has('s')) dy++;
+    if (dx && dy) { dx *= .7071; dy *= .7071; }
+    const m = boss ? O.BOSS_R : 6;
+    me.x = clamp(me.x + dx * sp * dt, m, O.W - m);
+    me.y = clamp(me.y + dy * sp * dt, boss ? O.BOSS_R + 20 : 6, boss ? O.BOSS_Y_MAX : O.H - 6);
+  }
+  // boss saldırıları (tuşu basılı tutunca hazır oldukça atar)
+  if (boss) ATK_KEYS.forEach((ks, i) => { if (ks.some(k => keys.has(k))) tryAttack(i); });
+  // diğer oyuncuları yumuşakça hedefe kaydır
+  for (const o of Object.values(others)) if (o.tx != null) { o.x += (o.tx - o.x) * Math.min(1, dt * 14); o.y += (o.ty - o.y) * Math.min(1, dt * 14); }
+
+  // Her gemi ateş eder; sadece benim mermilerim hasar sayılır, diğerleri görüntü
+  if (t >= 0) {
+    shotClock += dt;
+    while (shotClock >= 1 / 12) {
+      shotClock -= 1 / 12;
+      for (const sh of shipList()) if (sh.a) shots.push({ x: sh.x - 6, y: sh.y - 10, mine: sh.mine }, { x: sh.x + 6, y: sh.y - 10, mine: sh.mine });
+    }
+  }
+  const b = bossPos();
+  const R = O.BOSS_R + 4;
+  shots = shots.filter(s => {
+    const oldY = s.y;
+    s.y -= O.GEMI_MERMI_HIZ * dt;
+    // Mermi hızlı olduğu için bir karede boss'un üstünden atlayabilir: aradaki yolun tamamını kontrol et
+    const dx = s.x - b.x;
+    if (dx * dx < R * R) {
+      const half = Math.sqrt(R * R - dx * dx);
+      if (s.y <= b.y + half && oldY >= b.y - half) {
+        if (s.mine) dmgAcc += 1;
+        if (Math.random() < .3) fx.push({ x: s.x, y: Math.min(oldY, b.y + half), vx: (Math.random() - .5) * 120, vy: -60 - Math.random() * 80, life: .25, t: 0, c: '#fff8c0' });
+        return false;
+      }
+    }
+    if (s.y < -20) return false;
+    return true;
+  });
+
+  checkHits(t, sNow);
+}
+
+// Gemiysem bana çarpan bir şey var mı? Son kontrolden bu yana geçen süreyi 1/60 sn adımlarla tarar.
+// Böylece sekme arka plandayken (çizim durduğunda) atlanan anlar da sayılır: odakta olmamak kimseyi korumaz.
+let lastHitCheck = null;
+function checkHits(t, sNow) {
+  if (!fight) return;
+  const from = lastHitCheck == null || lastHitCheck > t ? t : Math.max(lastHitCheck, t - 3);
+  lastHitCheck = t;
+  if (!isBoss() && me.alive && t >= 0) {
+    const b = bossPos();
+    for (let ts = from; ts <= t + 1e-6; ts += 1 / 60) {
+      const sTs = sNow - (t - ts) * 1000;           // o anın sunucu saati
+      if (sTs < me.invUntil || ts < 0) continue;
+      if (hitAt(ts, b)) {
+        send({ t: 'hit' }); me.invUntil = sTs + fight.inv * 1000; burst(me, colorOf(you), 30);
+      }
+    }
+  }
+  // ömrü dolanları at
+  lazers = lazers.filter(z => t < z.at + LZ.sure);
+  for (const [id, e] of events) if (t > e.ev.t + e.life) events.delete(id);
+}
+function hitAt(ts, b) {
+  if ((me.x - b.x) ** 2 + (me.y - b.y) ** 2 < (O.BOSS_R * .8) ** 2) return true;   // boss'a çarpmak da can götürür
+  for (const z of lazers)   // yanan lazerin içinde miyim
+    if (ts >= z.at && ts < z.at + LZ.sure && Math.abs(me.x - z.x) < LZ.genislik / 2 + O.PLAYER_R && me.y > z.y) return true;
+  for (const e of events.values()) {
+    if (ts < e.ev.t || ts > e.ev.t + e.life) continue;
+    const hr = e.ev.r * O.MERMI_HITBOX + O.PLAYER_R;
+    for (const bl of e.bl) {
+      const p = O.bulletPos(e.ev, bl, ts);
+      if ((p.x - me.x) ** 2 + (p.y - me.y) ** 2 < hr * hr) return true;
+    }
+  }
+  return false;
+}
+
+// ---------- çizim (görünüş temadan gelir, bkz. temalar.js) ----------
+function draw(t, sNow, dt) {
+  const { s, ox, oy, dpr } = view, rt = performance.now() / 1000;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = th.css.bg; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  ctx.setTransform(s * dpr, 0, 0, s * dpr, ox * dpr, oy * dpr);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, O.W, O.H); ctx.clip();
+  th.arka(ctx, rt, dt || 0);
+
+  if (fight) {
+    const boss = isBoss();
+    if (boss) { // boss'un gezebileceği alanın sınırı
+      ctx.globalAlpha = .2; ctx.strokeStyle = th.hud.accent; ctx.setLineDash([6, 8]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, O.BOSS_Y_MAX + O.BOSS_R); ctx.lineTo(O.W, O.BOSS_Y_MAX + O.BOSS_R); ctx.stroke(); ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+    drawLazers(t);
+    // boss
+    const b = bossPos();
+    th.boss(ctx, b, t, fight.ph, nearestShip());
+    ctx.fillStyle = th.hud.muted; ctx.font = F(11); ctx.textAlign = 'center';
+    ctx.fillText(TX(boss ? nameOf(you) + ' (sen)' : nameOf(bossSeat())), b.x, b.y - O.BOSS_R - 10);
+
+    // geminin mermileri
+    ctx.fillStyle = th.atis;
+    for (const sh of shots) ctx.fillRect(sh.x - 1.5, sh.y - 10, 3, 20);
+
+    // gemiler: benimki en üstte, yanıp sönme ve vurulma noktasıyla
+    for (const sh of shipList()) {
+      if (!sh.a || sh.mine) continue;
+      th.gemi(ctx, sh.x, sh.y, colorOf(sh.seat), sh.v && Math.floor(t * 10) % 2 ? .35 : (boss ? 1 : .8), rt);
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sh.x, sh.y, O.PLAYER_R, 0, 6.283); ctx.fill();
+      ctx.fillStyle = th.hud.muted; ctx.font = F(10); ctx.textAlign = 'center';
+      ctx.fillText(TX(nameOf(sh.seat)), sh.x, sh.y + 26);
+    }
+    if (!boss && me.alive) {
+      const blink = sNow < me.invUntil && Math.floor(t * 12) % 2;
+      th.gemi(ctx, me.x, me.y, colorOf(you), blink ? .3 : 1, rt);
+      if (keys.has('shift') || touch) {
+        ctx.strokeStyle = th.hud.accent; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(me.x, me.y, O.PLAYER_R + 3, 0, 6.283); ctx.stroke();
+      }
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(me.x, me.y, O.PLAYER_R, 0, 6.283); ctx.fill();
+    }
+    drawBullets(t);
+  }
+
+  // parçacıklar
+  for (const f of fx) { ctx.globalAlpha = 1 - f.t / f.life; ctx.fillStyle = f.c; ctx.fillRect(f.x - 1.5, f.y - 1.5, 3, 3); }
+  ctx.globalAlpha = 1;
+  if (th.ust) th.ust(ctx, rt);
+
+  if (fight) hud(t);
+  ctx.restore();
+  ctx.strokeStyle = th.css.border; ctx.lineWidth = 2; ctx.strokeRect(0, 0, O.W, O.H);
+}
+
+// Ekrandaki boss mermileri: her olay için konumları topla, temanın tarzıyla toplu çiz
+function eachBullet(t, cb) {
+  for (const e of events.values()) {
+    const ev = e.ev, c = th.renkOf[ev.c] || ev.c;
+    for (const bl of e.bl) {
+      const p = O.bulletPos(ev, bl, t);
+      if (!p || p.x < -12 || p.x > O.W + 12 || p.y < -12 || p.y > O.H + 12) continue;
+      cb(p.x, p.y, ev.r, c, ev);
+    }
+  }
+}
+function drawBullets(t) {
+  const st = th.mermi;
+  if (st === 'pixel') {   // düz kare, kenarları piksel ızgarasına oturur
+    eachBullet(t, (x, y, r, c) => { const k = Math.round(r * 1.7 / 2) * 2; ctx.fillStyle = c; ctx.fillRect(Math.round((x - k / 2) / 2) * 2, Math.round((y - k / 2) / 2) * 2, k, k); });
+    return;
+  }
+  // 1) renkli dış kısım (parlak)
+  ctx.globalCompositeOperation = 'lighter';
+  let lastC = null;
+  ctx.beginPath();
+  eachBullet(t, (x, y, r, c) => {
+    if (c !== lastC) { if (lastC) ctx.fill(); ctx.fillStyle = c; ctx.beginPath(); lastC = c; }
+    if (st === 'diamond') { ctx.moveTo(x, y - r * 1.15); ctx.lineTo(x + r * 1.15, y); ctx.lineTo(x, y + r * 1.15); ctx.lineTo(x - r * 1.15, y); ctx.closePath(); }
+    else { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 6.283); }
+  });
+  if (lastC) ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  // 2) iç kısım: 'eye' koyu göz bebeği, diğerleri parlak çekirdek
+  ctx.fillStyle = st === 'eye' ? '#050806' : (th.cekirdek || '#fff');
+  ctx.beginPath();
+  eachBullet(t, (x, y, r) => {
+    const cr = r * (st === 'eye' ? .5 : .45);
+    if (st === 'diamond') { ctx.moveTo(x, y - cr); ctx.lineTo(x + cr, y); ctx.lineTo(x, y + cr); ctx.lineTo(x - cr, y); ctx.closePath(); }
+    else if (st === 'eye') { ctx.moveTo(x + cr * .45, y); ctx.ellipse(x, y, cr * .45, cr, 0, 0, 6.283); }
+    else { ctx.moveTo(x + cr, y); ctx.arc(x, y, cr, 0, 6.283); }
+  });
+  ctx.fill();
+}
+
+// Lazerler: önce yanıp sönen uyarı, sonra ışın (renkler temadan)
+function drawLazers(t) {
+  const L = th.lazer;
+  for (const z of lazers) {
+    const hw = LZ.genislik / 2;
+    if (t < z.at) {
+      const k = 1 - (z.at - t) / LZ.hazirlik;               // 0 → 1 doluyor
+      ctx.fillStyle = `rgba(${L.uyari},${.06 + .1 * k})`; ctx.fillRect(z.x - hw, z.y, hw * 2, O.H - z.y);
+      ctx.strokeStyle = Math.floor(t * 14) % 2 ? `rgba(${L.uyari},.9)` : 'rgba(255,255,255,.6)';
+      ctx.lineWidth = 1.5; if (!L.piksel) ctx.setLineDash([8, 6]);
+      ctx.strokeRect(z.x - hw, z.y, hw * 2, O.H - z.y + 10); ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.fillRect(z.x - 1, z.y, 2, O.H - z.y);
+    } else if (L.piksel) {
+      if (Math.floor(t * 20) % 2) continue;                    // piksel temada titreyen düz blok
+      ctx.fillStyle = `rgb(${L.isin})`; ctx.fillRect(z.x - hw, z.y, hw * 2, O.H - z.y);
+      ctx.fillStyle = '#fff'; ctx.fillRect(z.x - hw / 3, z.y, hw * 2 / 3, O.H - z.y);
+    } else {
+      const fade = Math.min(1, (z.at + LZ.sure - t) / 0.2), w = hw * (0.85 + Math.sin(t * 60) * .08);
+      ctx.globalCompositeOperation = 'lighter';
+      const lg = ctx.createLinearGradient(z.x - w * 1.8, 0, z.x + w * 1.8, 0);
+      lg.addColorStop(0, `rgba(${L.isin},0)`); lg.addColorStop(.3, `rgba(${L.isin},${.6 * fade})`);
+      lg.addColorStop(.5, `rgba(255,255,255,${fade})`); lg.addColorStop(.7, `rgba(${L.isin},${.6 * fade})`); lg.addColorStop(1, `rgba(${L.isin},0)`);
+      ctx.fillStyle = lg; ctx.fillRect(z.x - w * 1.8, z.y, w * 3.6, O.H - z.y);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+}
+
+function hud(t) {
+  const boss = isBoss(), H = th.hud;
+  // boss canı
+  const f = Math.max(0, fight.hp / fight.maxHp);
+  ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(12, 10, O.W - 24, 10);
+  const hg = ctx.createLinearGradient(12, 0, O.W - 12, 0); hg.addColorStop(0, H.hp1); hg.addColorStop(1, H.hp2);
+  ctx.fillStyle = hg; ctx.fillRect(12, 10, (O.W - 24) * f, 10);
+  ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1;
+  for (const m of [1 / 3, 2 / 3]) { ctx.beginPath(); ctx.moveTo(12 + (O.W - 24) * m, 8); ctx.lineTo(12 + (O.W - 24) * m, 22); ctx.stroke(); }
+  ctx.font = F(11, true); ctx.textAlign = 'left'; ctx.fillStyle = H.text;
+  ctx.fillText(TX(`AŞAMA ${fight.ph + 1}/3`), 12, 35);
+  ctx.textAlign = 'right'; ctx.fillText(fmt(t), O.W - 12, 35);
+  ctx.textAlign = 'center'; ctx.fillStyle = H.accent;
+  ctx.fillText('SEN: ' + ROL_AD[myRole()], O.W / 2, 35);
+
+  // gemilerin canları: boss sağ üstte hepsini, gemi sol altta kendini (altta) ve arkadaşını görür
+  ctx.font = F(13);
+  const liste = shipList().sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0));
+  liste.forEach((sh, k) => {
+    const yazi = (sh.a ? '♥'.repeat(Math.max(0, sh.l || 0)) : '✖');
+    ctx.fillStyle = colorOf(sh.seat);
+    if (boss) { ctx.textAlign = 'right'; ctx.fillText(TX(nameOf(sh.seat)) + '  ' + yazi, O.W - 12, 52 + k * 17); }
+    else { ctx.textAlign = 'left'; ctx.fillText(yazi + '  ' + TX(nameOf(sh.seat)), 12, O.H - 12 - k * 17); }
+  });
+  if (!boss && !me.alive && t >= 0) {   // düştüm ama arkadaşım hâlâ oynuyor
+    ctx.textAlign = 'center'; ctx.font = F(20, true); ctx.fillStyle = H.accent;
+    ctx.fillText(TX('Düştün!'), O.W / 2, O.H / 2);
+    ctx.font = F(13); ctx.fillStyle = H.text;
+    ctx.fillText(TX('Arkadaşını izliyorsun…'), O.W / 2, O.H / 2 + 22);
+  }
+
+  // boss'un saldırı düğmeleri
+  if (boss) {
+    O.SALDIRILAR.forEach((a, i) => {
+      const r = slotRect(i), [rem, len] = cdRem[i], ready = rem <= 0 && t >= 0;
+      ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(r.x, r.y, r.w, r.h);
+      if (ready) { ctx.globalAlpha = .25; ctx.fillStyle = H.accent; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.globalAlpha = 1; }
+      else if (t >= 0) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(r.x, r.y + r.h * (rem / len), r.w, r.h * (1 - rem / len)); }
+      ctx.strokeStyle = ready ? H.accent : H.muted; ctx.lineWidth = 1.5; ctx.strokeRect(r.x, r.y, r.w, r.h);
+      ctx.textAlign = 'center'; ctx.fillStyle = ready ? H.text : H.muted;
+      ctx.font = F(13, true); ctx.fillText(TX(a.ad), r.x + r.w / 2, r.y + 20);
+      ctx.font = F(11);
+      ctx.fillText(TX(rem > 0 ? rem.toFixed(1) + ' sn' : `${a.tus} / ${a.tus2}`), r.x + r.w / 2, r.y + 37);
+    });
+  }
+
+  ctx.textAlign = 'center';
+  if (t < 0) {
+    ctx.font = F(72, true); ctx.fillStyle = H.countdown;
+    ctx.fillText(Math.ceil(-t), O.W / 2, O.H / 2);
+    ctx.font = F(15); ctx.fillStyle = H.text;
+    ctx.fillText(TX(boss ? 'Sen BOSS\'sun: gemiyi vur!' : 'Sen GEMİ\'sin: boss\'u indir!'), O.W / 2, O.H / 2 + 32);
+  }
+}
+</script>
+</body>
+</html>
