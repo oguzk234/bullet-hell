@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mermi Cehennemi</title>
 <script src="ortak.js"></script>
+<script src="ayarlar.js"></script>
+<script src="hakem.js"></script>
 <script src="temalar.js"></script>
+<!-- PeerJS: iki tarayıcıyı birbirine tanıştırır, sonra doğrudan bağlar (sunucu gerekmez) -->
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   /* Renkler temaya göre değişir (temalar.js'teki css alanı, setTheme ile buraya yazılır) */
   :root { --bg: #05040b; --panel: rgba(14,11,32,.92); --border: #3a3470; --glow: rgba(120,90,255,.25); --title1: #ff6b9a; --title2: #ffd34f;
@@ -34,11 +38,6 @@
   .plist div { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: rgba(255,255,255,.05); border-radius: 8px; }
   .dot { width: 12px; height: 12px; border-radius: 50%; }
   .off { color: #ff8a8a; font-size: 12px; margin-left: auto; }
-  .olist { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow: auto; }
-  .olist .oda { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: rgba(255,255,255,.05); border-radius: calc(var(--radius) / 2); font-size: 14px; }
-  .olist .oda small { color: var(--muted); font-size: 12px; }
-  .olist .oda button { margin-left: auto; padding: 6px 12px; }
-  .olist .bos { color: var(--muted); font-size: 13px; padding: 4px 2px; }
   .tema { display: flex; align-items: center; gap: 8px; justify-content: center; margin: 0 0 12px; color: var(--muted); font-size: 14px; }
   #result h2 { margin: 0 0 6px; font-size: 28px; }
   /* oda ayarları paneli (lobide) */
@@ -65,8 +64,6 @@
   <div class="row"><button class="primary" id="createBtn" style="flex:1">Yeni Oda Kur</button></div>
   <label>ya da oda koduyla katıl</label>
   <div class="row"><input id="codeIn" maxlength="4" placeholder="ABCD" style="text-transform:uppercase"><button id="joinBtn">Katıl</button></div>
-  <label>Açık odalar</label>
-  <div class="olist" id="odaList"><div class="bos">Yükleniyor…</div></div>
   <div class="keys">
     <b>Gemi:</b> <kbd>↑↓←→</kbd> / <kbd>WASD</kbd> hareket · <kbd>Shift</kbd> yavaş ve hassas · ateş otomatik.
     Gemindeki küçük nokta vurulduğun yer.<br>
@@ -90,12 +87,13 @@
   </details>
   <button class="primary" id="startBtn">Başlat</button>
   <div id="waitHost" style="color:#a9a4d8;font-size:14px"></div>
+  <div id="hakemNot" style="display:none;color:var(--muted);font-size:12px;margin-top:10px">Oda senin tarayıcında çalışıyor: bu sekmeyi kapatırsan oda da kapanır.</div>
 </div>
 
 <div id="toast"></div>
 
 <script>
-let O = window.Ortak;   // ortak.js sunucuda değişince yenisiyle değiştirilir (bkz. 'ortak' mesajı)
+const O = window.Ortak;
 const $ = s => document.querySelector(s);
 
 // ---------- tema ----------
@@ -115,73 +113,161 @@ const TX = s => th.buyuk ? s.toLocaleUpperCase('tr') : s;                     //
 const pnow = () => performance.timeOrigin + performance.now();
 const ROL_AD = { boss: 'BOSS', ship: 'GEMİ' };
 
-// ---------- bağlantı ----------
-let session = null, ws = null, you = -1, lobby = null;
-let offset = 0, bestRtt = 1e9, syncN = 0;          // sunucu saati = pnow() + offset
+// ---------- bağlantı (P2P) ----------
+// Sunucu yok. Odayı kuran kişinin sekmesi hakemdir (hakem.js). Katılanlar PeerJS ile doğrudan ona bağlanır.
+// PeerJS'in ücretsiz tanıştırıcısı sadece ilk buluşmayı sağlar; sonra mesajlar iki tarayıcı arasında doğrudan gider.
+// Oda kodu ABCD ise odayı kuranın PeerJS adı PEER_ONEK + 'ABCD' olur, katılan bu adla onu bulur.
+const PEER_ONEK = 'mermi-cehennemi-v1-';
+let session = null, you = -1, lobby = null;
+let peer = null, conn = null;                // PeerJS: bu sekmenin kimliği ve (katılan için) odaya bağlantısı
+let hakem = null, benimOyuncum = null, benimWs = null;   // sadece odayı kuranda dolu
+let offset = 0, bestRtt = 1e9, syncN = 0;    // hakemin saati = pnow() + offset
 function toast(m, info) {
   const t = $('#toast'); t.textContent = m; t.className = info ? 'info' : ''; t.style.display = 'block';
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2500);
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3000);
 }
-async function enter(type) {
-  const name = $('#nameIn').value.trim();
-  if (!name) return toast('Adını yaz.');
-  localStorage.setItem('bh_name', name);
-  const room = type === 'join' ? $('#codeIn').value.trim().toUpperCase() : undefined;
-  const j = await (await fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type, name, room, tema: localStorage.getItem('bh_tema') || 'klasik' }) })).json();
-  if (!j.ok) return toast(j.error);
-  session = { room: j.room, token: j.token };
-  localStorage.setItem('bh_' + j.room, j.token);
-  connect();
+function randCode() {
+  const L = 'ABCDEFGHJKLMNPRSTUVYZ';
+  let c = ''; for (let i = 0; i < 4; i++) c += L[Math.floor(Math.random() * L.length)];
+  return c;
 }
-$('#createBtn').onclick = () => enter('create');
-$('#joinBtn').onclick = () => enter('join');
-$('#nameIn').value = localStorage.getItem('bh_name') || '';
+const peerHata = e => ({ network: 'internet bağlantısı yok ya da tanıştırıcıya ulaşılamadı', 'browser-incompatible': 'tarayıcın desteklemiyor',
+  'server-error': 'tanıştırıcı cevap vermiyor', 'socket-error': 'tanıştırıcıyla bağlantı koptu' }[e.type] || e.type);
 
-// Ana ekrandaki açık odalar listesi (odaya girene kadar 3 sn'de bir yenilenir)
-async function refreshRooms() {
-  if (session) return;
-  let list;
-  try { list = await (await fetch('/odalar', { cache: 'no-store' })).json(); } catch (e) { return; }
-  const temaAd = id => (O.TEMALAR.find(q => q.id === id) || {}).ad || '';
-  const order = { lobby: 0, end: 0, fight: 1 };
-  list.sort((a, b) => (a.n >= a.max) - (b.n >= b.max) || order[a.status] - order[b.status]);
-  $('#odaList').innerHTML = list.length ? list.map(r => {
-    const full = r.n >= (r.max || 2), fighting = r.status === 'fight';
-    const durum = fighting ? 'oyunda' : full ? 'dolu' : r.n >= 2 ? 'gemi yeri var' : 'rakip bekliyor';
-    return `<div class="oda"><div><b>${esc(r.host)}</b> <small>${r.code}</small><br><small>${esc(temaAd(r.tema))} · ${r.n}/${r.max || 2} · ${durum}</small></div>
-      <button data-oda="${r.code}" ${full || fighting ? 'disabled' : ''}>Katıl</button></div>`;
-  }).join('') : '<div class="bos">Şu an açık oda yok. Yeni bir oda kur!</div>';
+// Hakeme ya da hakemden giden mesajlar
+function send(m) {
+  if (hakem) hakem.mesaj(benimOyuncum, benimWs, m);   // hakem bu sekmede: doğrudan ver
+  else if (conn && conn.open) conn.send(m);
 }
-$('#odaList').onclick = e => {
-  const code = e.target.dataset && e.target.dataset.oda;
-  if (!code) return;
-  $('#codeIn').value = code;
-  enter('join');
-};
-refreshRooms();
-setInterval(refreshRooms, 3000);
+
+function girisAdi() {
+  const name = $('#nameIn').value.trim();
+  if (!name) { toast('Adını yaz.'); return null; }
+  localStorage.setItem('bh_name', name);
+  return name;
+}
+function odayaGirdim(code) {
+  $('#lobby').style.display = 'none';
+  history.replaceState(null, '', '?oda=' + code);
+  renderWait();
+}
+// Ana ekrana dön (oda kapandıysa ya da bağlanılamadıysa)
+function anaEkran(mesaj) {
+  if (mesaj) sessionStorage.setItem('bh_mesaj', mesaj);
+  location.replace(location.pathname);
+}
+
+// ODA KUR: bu sekme hakem olur
+function odaKur() {
+  const name = girisAdi(); if (!name) return;
+  $('#createBtn').disabled = true;
+  const code = randCode();
+  const pr = new Peer(PEER_ONEK + code);
+  peer = pr;
+  pr.on('open', () => {
+    hakem = Hakem.yeni(code, localStorage.getItem('bh_tema') || 'klasik');
+    session = { room: code };
+    // Hakemden bana gelen mesajlar: kopyalayıp sıradaki anda ver (ağdan gelmiş gibi davransın)
+    benimWs = { send: m => { const c = JSON.parse(JSON.stringify(m)); setTimeout(() => onMsg(c), 0); } };
+    benimOyuncum = hakem.katil(name, null, benimWs).p;
+    for (let i = 0; i < 3; i++) setTimeout(() => send({ t: 'ping', c: pnow() }), i * 150);
+    odayaGirdim(code);
+  });
+  pr.on('connection', misafirGeldi);
+  pr.on('error', e => {
+    if (!hakem) {
+      pr.destroy(); peer = null; $('#createBtn').disabled = false;
+      if (e.type === 'unavailable-id') return odaKur();   // bu kod başkasında, başka kod dene
+      return toast('Oda kurulamadı: ' + peerHata(e));
+    }
+    if (e.type !== 'peer-unavailable') console.warn('PeerJS:', e.type);
+  });
+  // Tanıştırıcıyla bağlantı koparsa yeniden bağlan (oyundakiler etkilenmez, ama yeni gelenler için gerekli)
+  pr.on('disconnected', () => { if (!pr.destroyed) setTimeout(() => { if (!pr.destroyed && pr.disconnected) pr.reconnect(); }, 2000); });
+}
+
+// Odayı kuranda: biri bağlandı. İlk mesajı { t: 'katil', name, token } olmalı.
+function misafirGeldi(c) {
+  let p = null;
+  const ws = { send: m => { if (c.open) c.send(m); } };
+  c.on('data', m => {
+    if (p) return hakem.mesaj(p, ws, m);
+    if (!m || m.t !== 'katil') return;
+    const j = hakem.katil(m.name, m.token, ws);
+    if (j.error) { c.send({ t: 'hata', error: j.error }); setTimeout(() => c.close(), 500); return; }
+    p = j.p;
+  });
+  c.on('close', () => { if (p) hakem.koptu(p, ws); });
+  c.on('error', () => { if (p) hakem.koptu(p, ws); });
+}
+
+// ODAYA KATIL: bu sekme odayı kurana bağlanır. token varsa (sayfayı yeniledim) eski yerime dönerim.
+function odayaKatil(code, name, token) {
+  code = String(code || '').trim().toUpperCase();
+  if (!/^[A-Z]{4}$/.test(code)) return toast('Oda kodu 4 harf olmalı.');
+  $('#joinBtn').disabled = true;
+  const pr = new Peer();
+  peer = pr;
+  let girdi = false;
+  const vazgec = m => { pr.destroy(); peer = null; conn = null; $('#joinBtn').disabled = false; toast(m); };
+  function baglan() {
+    const c = pr.connect(PEER_ONEK + code, { reliable: true, serialization: 'json' });
+    conn = c;
+    // Doğrudan bağlantı 15 sn'de kurulamazsa (bazı okul / iş / mobil internetleri engeller)
+    const bekle = setTimeout(() => { if (conn === c && !c.open) girdi ? c.close() : vazgec('Odaya bağlanılamadı. İnternetin doğrudan bağlantıya izin vermiyor olabilir.'); }, 15000);
+    c.on('open', () => {
+      clearTimeout(bekle);
+      c.send({ t: 'katil', name, token: session ? session.token : token });
+      for (let i = 0; i < 5; i++) setTimeout(() => send({ t: 'ping', c: pnow() }), i * 150);
+    });
+    c.on('data', m => {
+      if (conn !== c || !m) return;
+      if (m.t === 'hata') return girdi ? anaEkran(m.error) : vazgec(m.error);
+      if (m.t === 'hello') {
+        girdi = true;
+        session = { room: code, token: m.token };
+        sessionStorage.setItem('bh_' + code, m.token);   // sayfayı yenilersem aynı yerime döneyim
+        odayaGirdim(code);
+      }
+      onMsg(m);
+    });
+    c.on('close', () => {
+      if (conn !== c) return;
+      conn = null;
+      if (!girdi) return;
+      toast('Bağlantı koptu, yeniden bağlanılıyor…');
+      setTimeout(() => { if (!conn && !pr.destroyed) baglan(); }, 1500);
+    });
+  }
+  pr.on('open', baglan);
+  pr.on('error', e => {
+    if (e.type === 'peer-unavailable') {   // bu kodla açık bir oda yok
+      if (girdi) return anaEkran('Odayı kuran ayrıldı, oda kapandı.');
+      sessionStorage.removeItem('bh_' + code);
+      return vazgec('Oda bulunamadı. Kodu kontrol et; odayı kuran sekmesini kapatmış olabilir.');
+    }
+    if (!girdi) vazgec('Bağlanılamadı: ' + peerHata(e));
+  });
+  pr.on('disconnected', () => { if (!pr.destroyed) setTimeout(() => { if (!pr.destroyed && pr.disconnected) pr.reconnect(); }, 2000); });
+}
+
+$('#createBtn').onclick = odaKur;
+$('#joinBtn').onclick = () => { const name = girisAdi(); if (name) odayaKatil($('#codeIn').value, name); };
+$('#codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('#joinBtn').click(); });
+$('#nameIn').value = localStorage.getItem('bh_name') || '';
+// Odayı kuran sekmeyi kapatmak üzereyse uyar (oda onunla birlikte kapanır)
+addEventListener('beforeunload', e => { if (hakem && hakem.r.players.length > 1) { e.preventDefault(); e.returnValue = ''; } });
 (function boot() {
+  const m = sessionStorage.getItem('bh_mesaj');
+  if (m) { sessionStorage.removeItem('bh_mesaj'); toast(m); }
+  if (typeof Peer === 'undefined') { toast('PeerJS yüklenemedi, internet bağlantını kontrol et.'); $('#createBtn').disabled = $('#joinBtn').disabled = true; return; }
   const code = (new URLSearchParams(location.search).get('oda') || '').toUpperCase();
   if (!code) return;
   $('#codeIn').value = code;
-  const tok = localStorage.getItem('bh_' + code);
-  if (tok) fetch(`/check?room=${code}&token=${tok}`).then(r => { if (r.ok) { session = { room: code, token: tok }; connect(); } });
+  // Bu sekmede daha önce bu odadaydım (sayfayı yeniledim): adımla otomatik geri dön
+  const tok = sessionStorage.getItem('bh_' + code), name = localStorage.getItem('bh_name');
+  if (tok && name) odayaKatil(code, name, tok);
 })();
-
-function send(m) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
-function connect() {
-  $('#lobby').style.display = 'none';
-  history.replaceState(null, '', '?oda=' + session.room);
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  if (ws && ws.readyState <= 1) return;   // zaten bağlı ya da bağlanıyor: ikinci bağlantı açma
-  const w = new WebSocket(`${proto}://${location.host}/ws?room=${session.room}&token=${session.token}`);
-  ws = w;
-  w.onopen = () => { for (let i = 0; i < 5; i++) setTimeout(() => send({ t: 'ping', c: pnow() }), i * 150); };
-  w.onmessage = e => { if (ws === w) onMsg(JSON.parse(e.data)); };
-  // Sadece güncel bağlantı kapanınca yeniden bağlan. Eskiden eski bir bağlantının kapanması yenisini de
-  // siliyordu: sayfa mesaj almaya devam edip hiçbir şey gönderemiyordu (lazer, başlat, hareket gitmiyordu).
-  w.onclose = () => { if (ws !== w) return; ws = null; setTimeout(() => { if (session && !ws) connect(); }, 1500); };
-}
 setInterval(() => send({ t: 'ping', c: pnow() }), 2000);
 
 // ---------- oyun durumu ----------
@@ -240,15 +326,6 @@ function onMsg(m) {
     case 'e':
       for (const ev of m.evs) events.set(ev.id, { ev, bl: O.bulletsOf(ev), life: O.eventLife(ev) });
       break;
-    case 'ortak': // ayarlar değişti: yeni ortak.js'i al ve sayfayı yenilemeden kullan
-      fetch('ortak.js', { cache: 'no-store' }).then(r => r.text()).then(src => {
-        const box = {};
-        new Function(src).call(box);
-        if (!box.Ortak) return;
-        O = box.Ortak; LZ = O.SALDIRILAR[0];
-        toast('Ayarlar güncellendi', true);
-      }).catch(() => {});
-      break;
     case 'lazer':
       lazers.push({ x: m.x, y: m.y, at: m.at });
       break;
@@ -298,6 +375,7 @@ function renderWait() {
     ${p.on ? '' : '<span class="off">bağlı değil</span>'}</div>`).join('')
     + (lobby.players.length < max ? `<div style="color:var(--muted);font-size:13px">${two ? `İstersen ${max - lobby.players.length} gemi daha katılabilir.` : 'Rakip bekleniyor…'}</div>` : '');
   $('#startBtn').style.display = host ? '' : 'none';
+  $('#hakemNot').style.display = hakem ? '' : 'none';
   $('#temaSel').disabled = !host;
   $('#temaSel').title = host ? '' : 'Temayı odayı kuran seçer';
   $('#startBtn').disabled = !two;
