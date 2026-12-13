@@ -47,6 +47,9 @@ Telefonda: parmağını ekranda kaydırarak hareket et; boss saldırı düğmele
 ## Ayarlar
 `ayarlar.js`: geminin canı, dokunulmazlık süresi, boss canı, zorluk (mermi hızı), otomatik saldırıların sıklığı (`otoAralik`).
 Lazerin bekleme süresi (`cd`), uyarı süresi ve genişliği `ortak.js` içindeki `SALDIRILAR`'da.
+**Bir dosyayı değiştirip yayınlamadan önce `index.html`'in başındaki `SURUM` sayısını 1 artır.**
+Yoksa bazı oyuncuların tarayıcısı eski dosyaları 10 dakikaya kadar kullanmaya devam edebilir.
+
 Odayı kuran, lobideki **Boss ve gemi ayarları** panelinden bunları sadece kendi odası için de değiştirebilir.
 
 ## Dosyalar

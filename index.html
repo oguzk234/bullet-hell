@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mermi Cehennemi</title>
-<script src="ortak.js"></script>
-<script src="ayarlar.js"></script>
-<script src="hakem.js"></script>
-<script src="temalar.js"></script>
+<script>
+// SÜRÜM: herhangi bir dosyayı değiştirip yayınlamadan önce bu sayıyı 1 artır.
+// Tarayıcılar dosyaları bir süre hatırlar; sayı değişince herkes yeni dosyaları hemen indirir (bkz. surumKontrol).
+const SURUM = 2;
+for (const f of ['ortak.js', 'ayarlar.js', 'hakem.js', 'temalar.js']) document.write(`<script src="${f}?v=${SURUM}"><\/script>`);
+</script>
 <!-- PeerJS: iki tarayıcıyı birbirine tanıştırır, sonra doğrudan bağlar (sunucu gerekmez) -->
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
@@ -256,7 +258,22 @@ $('#codeIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('#joinB
 $('#nameIn').value = localStorage.getItem('bh_name') || '';
 // Odayı kuran sekmeyi kapatmak üzereyse uyar (oda onunla birlikte kapanır)
 addEventListener('beforeunload', e => { if (hakem && hakem.r.players.length > 1) { e.preventDefault(); e.returnValue = ''; } });
-(function boot() {
+// Bu sayfa eski mi? index.html'in en yenisini (tarayıcının hatırladığını değil) indirip SURUM'una bakar.
+// Farklıysa adrese ?v=yeni ekleyip sayfayı açar: adres değişince tarayıcı her şeyi yeniden indirir.
+async function surumKontrol() {
+  try {
+    const t = await (await fetch(location.pathname, { cache: 'no-store' })).text();
+    const yeni = (t.match(/const SURUM = (\d+)/) || [])[1];
+    const q = new URLSearchParams(location.search);
+    if (!yeni || +yeni === SURUM || q.get('v') === yeni) return false;   // güncel (ya da zaten denendi)
+    if (hakem || session) return false;   // bu arada odaya girildiyse sayfayı yenileyip odayı bozma
+    q.set('v', yeni);
+    location.replace(location.pathname + '?' + q);
+    return true;
+  } catch (e) { return false; }   // internette sorun varsa eldekiyle devam
+}
+(async function boot() {
+  if (await surumKontrol()) return;
   const m = sessionStorage.getItem('bh_mesaj');
   if (m) { sessionStorage.removeItem('bh_mesaj'); toast(m); }
   if (typeof Peer === 'undefined') { toast('PeerJS yüklenemedi, internet bağlantını kontrol et.'); $('#createBtn').disabled = $('#joinBtn').disabled = true; return; }
