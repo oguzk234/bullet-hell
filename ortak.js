@@ -24,7 +24,7 @@
   // cd: bekleme (sn). Lazer: basınca 'hazirlik' sn uyarı çizgisi, sonra 'sure' sn boyunca
   // boss'un altına doğru 'genislik' piksel genişliğinde ışın. Konumu basıldığı an sabitlenir.
   const SALDIRILAR = [
-    { k: 'lazer', ad: 'LAZER', tus: 'Boşluk', tus2: 'J', cd: 0, hazirlik: 0.7, sure: 0.9, genislik: 64 }
+    { k: 'lazer', ad: 'LAZER', tus: 'Boşluk', tus2: 'J', cd: 7, hazirlik: 0.7, sure: 0.9, genislik: 64 }
   ];
 
   // Oda sahibinin lobideki "Boss ve gemi ayarları" panelinden değiştirebildikleri.

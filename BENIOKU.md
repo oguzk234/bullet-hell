@@ -39,14 +39,14 @@ Temalar sadece görünüşü değiştirir; hızlar ve vurulma alanları her tema
 **Boss** (geminin canlarını bitirirse kazanır)
 - Ok tuşları / WASD: hareket (ekranın üst kısmında)
 - Mermi desenleri (halka, gemiye nişanlı yelpaze, spiral, bomba) kendiliğinden, sırayla atılır.
-- Boşluk / J: **Lazer**. Boss'un o anki yerine sabitlenir, 0.7 sn yanıp sönen uyarıdan sonra aşağıya doğru dev bir ışın olur.
+- Boşluk / J: **Lazer** (7 sn'de bir). Boss'un o anki yerine sabitlenir, 0.7 sn yanıp sönen uyarıdan sonra aşağıya doğru dev bir ışın olur.
 - Boss'un canı azaldıkça (aşama 2, 3) otomatik saldırılar sıklaşır ve güçlenir.
 
 Telefonda: parmağını ekranda kaydırarak hareket et; boss saldırı düğmelerine dokunur.
 
 ## Ayarlar
 `ayarlar.js`: geminin canı, dokunulmazlık süresi, boss canı, zorluk (mermi hızı), otomatik saldırıların sıklığı (`otoAralik`).
-Lazerin uyarı süresi ve genişliği `ortak.js` içindeki `SALDIRILAR`'da.
+Lazerin bekleme süresi (`cd`), uyarı süresi ve genişliği `ortak.js` içindeki `SALDIRILAR`'da.
 Odayı kuran, lobideki **Boss ve gemi ayarları** panelinden bunları sadece kendi odası için de değiştirebilir.
 
 ## Dosyalar
