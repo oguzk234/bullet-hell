@@ -63,7 +63,7 @@
   <input id="nameIn" maxlength="16" placeholder="Adını yaz">
   <div class="row"><button class="primary" id="createBtn" style="flex:1">Yeni Oda Kur</button></div>
   <label>ya da oda koduyla katıl</label>
-  <div class="row"><input id="codeIn" maxlength="4" placeholder="ABCD" style="text-transform:uppercase"><button id="joinBtn">Katıl</button></div>
+  <div class="row"><input id="codeIn" maxlength="3" placeholder="123" inputmode="numeric" pattern="[0-9]*"><button id="joinBtn">Katıl</button></div>
   <div class="keys">
     <b>Gemi:</b> <kbd>↑↓←→</kbd> / <kbd>WASD</kbd> hareket · <kbd>Shift</kbd> yavaş ve hassas · ateş otomatik.
     Gemindeki küçük nokta vurulduğun yer.<br>
@@ -116,7 +116,7 @@ const ROL_AD = { boss: 'BOSS', ship: 'GEMİ' };
 // ---------- bağlantı (P2P) ----------
 // Sunucu yok. Odayı kuran kişinin sekmesi hakemdir (hakem.js). Katılanlar PeerJS ile doğrudan ona bağlanır.
 // PeerJS'in ücretsiz tanıştırıcısı sadece ilk buluşmayı sağlar; sonra mesajlar iki tarayıcı arasında doğrudan gider.
-// Oda kodu ABCD ise odayı kuranın PeerJS adı PEER_ONEK + 'ABCD' olur, katılan bu adla onu bulur.
+// Oda kodu 123 ise odayı kuranın PeerJS adı PEER_ONEK + '123' olur, katılan bu adla onu bulur.
 const PEER_ONEK = 'mermi-cehennemi-v1-';
 let session = null, you = -1, lobby = null;
 let peer = null, conn = null;                // PeerJS: bu sekmenin kimliği ve (katılan için) odaya bağlantısı
@@ -126,10 +126,9 @@ function toast(m, info) {
   const t = $('#toast'); t.textContent = m; t.className = info ? 'info' : ''; t.style.display = 'block';
   clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3000);
 }
+// Oda kodu: 3 rakam (000-999). Kod başka bir açık odadaysa PeerJS 'unavailable-id' der, başka kod denenir.
 function randCode() {
-  const L = 'ABCDEFGHJKLMNPRSTUVYZ';
-  let c = ''; for (let i = 0; i < 4; i++) c += L[Math.floor(Math.random() * L.length)];
-  return c;
+  return String(Math.floor(Math.random() * 1000)).padStart(3, '0');
 }
 const peerHata = e => ({ network: 'internet bağlantısı yok ya da tanıştırıcıya ulaşılamadı', 'browser-incompatible': 'tarayıcın desteklemiyor',
   'server-error': 'tanıştırıcı cevap vermiyor', 'socket-error': 'tanıştırıcıyla bağlantı koptu' }[e.type] || e.type);
@@ -203,8 +202,8 @@ function misafirGeldi(c) {
 
 // ODAYA KATIL: bu sekme odayı kurana bağlanır. token varsa (sayfayı yeniledim) eski yerime dönerim.
 function odayaKatil(code, name, token) {
-  code = String(code || '').trim().toUpperCase();
-  if (!/^[A-Z]{4}$/.test(code)) return toast('Oda kodu 4 harf olmalı.');
+  code = String(code || '').trim();
+  if (!/^[0-9]{3}$/.test(code)) return toast('Oda kodu 3 rakam olmalı.');
   $('#joinBtn').disabled = true;
   const pr = new Peer();
   peer = pr;
@@ -261,7 +260,7 @@ addEventListener('beforeunload', e => { if (hakem && hakem.r.players.length > 1)
   const m = sessionStorage.getItem('bh_mesaj');
   if (m) { sessionStorage.removeItem('bh_mesaj'); toast(m); }
   if (typeof Peer === 'undefined') { toast('PeerJS yüklenemedi, internet bağlantını kontrol et.'); $('#createBtn').disabled = $('#joinBtn').disabled = true; return; }
-  const code = (new URLSearchParams(location.search).get('oda') || '').toUpperCase();
+  const code = new URLSearchParams(location.search).get('oda') || '';
   if (!code) return;
   $('#codeIn').value = code;
   // Bu sekmede daha önce bu odadaydım (sayfayı yeniledim): adımla otomatik geri dön

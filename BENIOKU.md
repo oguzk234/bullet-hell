@@ -7,7 +7,7 @@ Gemilerden biri düşerse diğerleri devam eder; hepsi düşünce boss kazanır.
 
 ## Nasıl oynanır
 Sunucu yok, bir şey açmana gerek yok. Oyunun linkine gir:
-1. Adını yaz, **Yeni Oda Kur**'a bas. Sana 4 harfli bir oda kodu ve davet linki çıkar.
+1. Adını yaz, **Yeni Oda Kur**'a bas. Sana 3 rakamlı bir oda kodu ve davet linki çıkar.
 2. Linki arkadaşlarına at. Onlar linke girip adını yazar ve **Katıl**'a basar.
 3. Herkes gelince **Başlat**.
 
